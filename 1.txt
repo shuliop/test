@@ -1,0 +1,72 @@
+import org.openqa.selenium.By
+import org.openqa.selenium.JavascriptExecutor
+import org.openqa.selenium.support.ui.WebDriverWait
+import org.openqa.selenium.support.ui.ExpectedConditions as EC
+
+def ENTRY_URL = vars.get('ENTRY_URL')
+def LOGIN_USER = vars.get('LOGIN_USER')
+def LOGIN_PASS = vars.get('LOGIN_PASS')
+def PASS_TEXT  = (vars.get('PASS_TEXT') ?: '').trim()
+def PASS_URL_CONTAINS = (vars.get('PASS_URL_CONTAINS') ?: '').trim()
+def TIMEOUT    = (vars.get('TIMEOUT_SEC') ?: '30') as int
+
+WDS.browser.get(ENTRY_URL)
+
+// 小工具：元素是否存在
+def exists = { By by -> WDS.browser.findElements(by).size() > 0 }
+// 等待某个条件（页面通过）
+def passed = {
+    boolean ok = false
+    if (PASS_TEXT) { ok = ok || WDS.browser.getPageSource().contains(PASS_TEXT) }
+    if (PASS_URL_CONTAINS) { ok = ok || WDS.browser.getCurrentUrl().contains(PASS_URL_CONTAINS) }
+    return ok
+}
+
+def wait = new WebDriverWait(WDS.browser, TIMEOUT)
+
+// 如果存在用户名/密码输入框，就表单登录（按你页面实际选择器改！）
+try {
+    if (exists(By.cssSelector("input[name='username']")) &&
+        exists(By.cssSelector("input[name='password']"))) {
+
+        wait.until(EC.visibilityOfElementLocated(By.cssSelector("input[name='username']")))
+        WDS.browser.findElement(By.cssSelector("input[name='username']")).clear()
+        WDS.browser.findElement(By.cssSelector("input[name='username']")).sendKeys(LOGIN_USER)
+
+        WDS.browser.findElement(By.cssSelector("input[name='password']")).clear()
+        WDS.browser.findElement(By.cssSelector("input[name='password']")).sendKeys(LOGIN_PASS)
+
+        // 提交按钮的选择器按你的页面调整：
+        def submit = exists(By.cssSelector("button[type='submit']")) ?
+                     WDS.browser.findElement(By.cssSelector("button[type='submit']")) :
+                     WDS.browser.findElement(By.cssSelector("input[type='submit']"))
+        submit.click()
+    }
+} catch (Throwable t) {
+    // 没有显式表单（SSO/仅挑战）就进入等待
+}
+
+// 等待回到业务页（文本或URL命中其一即通过）
+long end = System.currentTimeMillis() + TIMEOUT * 1000
+while (!passed() && System.currentTimeMillis() < end) {
+    Thread.sleep(500)
+}
+
+// —— 把浏览器里的 Cookie 带给后续 HTTP ——
+// 只保留目标域相关 Cookie，避免“跨域脏Cookie”
+def baseHost = (vars.get('BASE_HOST') ?: new java.net.URL(ENTRY_URL).host).toLowerCase()
+def cookies = WDS.browser.manage().getCookies()
+def allowed = cookies.findAll { c ->
+    def d = c.getDomain()?.toLowerCase()
+    // 兼容 .example.com 与子域
+    return d == baseHost || baseHost.endsWith(d) || (d?.startsWith(".") && baseHost.endsWith(d.substring(1)))
+}
+def cookieHeader = allowed.collect { it.getName() + "=" + it.getValue() }.join("; ")
+vars.put("cookieHeader", cookieHeader)
+
+// 同步 UA（Akamai 对指纹敏感）
+def ua = ((JavascriptExecutor) WDS.browser).executeScript("return navigator.userAgent")
+vars.put("ua", (ua ?: ""))
+
+// 通过后就可以关掉浏览器（节省资源）
+try { WDS.browser.quit() } catch (ignored) {}
