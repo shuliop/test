@@ -1,51 +1,15 @@
---user-data-dir=C:\Users\<你>\AppData\Local\Google\Chrome\User Data
---profile-directory=Default
---disable-features=EnableProfilePickerOnStartup
---no-first-run
---no-default-browser-check
---disable-extensions
---disable-sync
---lang=zh-CN
-
-
 import org.openqa.selenium.By
-import org.openqa.selenium.JavascriptExecutor
 import org.openqa.selenium.support.ui.WebDriverWait
 import org.openqa.selenium.support.ui.ExpectedConditions as EC
+import java.time.Duration
 
-def ENTRY_URL = vars.get('ENTRY_URL')                         // 业务页完整URL（A域）
-def PASS_TEXT = (vars.get('PASS_TEXT') ?: '').trim()          // 登录后页面里唯一文案（任选其一）
-def PASS_URL  = (vars.get('PASS_URL_CONTAINS') ?: '').trim()  // 或登录后URL应包含的片段
-def TIMEOUT   = (vars.get('TIMEOUT_SEC') ?: '90') as int      // 建议先设 90
+def SEL_SPINNER = ".spinner"   // ← 改成你的“转圈圈”元素选择器
+def wait = new WebDriverWait(WDS.browser, Duration.ofSeconds(60))
 
-WDS.log.info("Go ENTRY_URL=" + ENTRY_URL)
-WDS.browser.get(ENTRY_URL)
-
-def wait = new WebDriverWait(WDS.browser, TIMEOUT)
-def exists = { By by -> WDS.browser.findElements(by).size() > 0 }
-def clickIf = { By by -> if (exists(by)) { wait.until(EC.elementToBeClickable(by)).click(); return true } ; false }
-
-// 1) 有些站点首页需要先点“社员登录/SSO 登录”按钮，模拟你平时的点击
-def clickedLogin = false
-def loginSelectors = [
-  "a[href*='login']", "a[href*='signin']", "button[id*='login']",
-  "button[name*='login']", "button[class*='login']",
-  "a:contains('社员登录')", "button:contains('社员登录')"
-]
-for (s in loginSelectors) { if (clickIf(By.cssSelector(s))) { clickedLogin = true; break } }
-
-// 2) 观察跳转过程，打印当前URL，便于排查
-long end = System.currentTimeMillis() + TIMEOUT*1000
-while (System.currentTimeMillis() < end) {
-  WDS.log.info("URL: " + WDS.browser.getCurrentUrl())
-  if (PASS_TEXT && WDS.browser.getPageSource().contains(PASS_TEXT)) break
-  if (PASS_URL  && WDS.browser.getCurrentUrl().contains(PASS_URL)) break
-  Thread.sleep(500)
-}
-
-// 3) 抽 Cookie/UA 给后续 HTTP
-def cookieHeader = WDS.browser.manage().getCookies().collect{ it.getName()+"="+it.getValue() }.join("; ")
-vars.put("cookieHeader", cookieHeader)
-def ua = ((JavascriptExecutor) WDS.browser).executeScript("return navigator.userAgent")
-vars.put("ua", ua ?: "")
-WDS.log.info("cookieHeader length=" + cookieHeader.length())
+long t0 = System.currentTimeMillis()
+// 先确保转圈出现（若不一定出现，可包 try/catch）
+try { wait.until(EC.visibilityOfElementLocated(By.cssSelector(SEL_SPINNER))) } catch(e) {}
+// 等它“不可见/消失”
+wait.until(EC.invisibilityOfElementLocated(By.cssSelector(SEL_SPINNER)))
+long dur = System.currentTimeMillis() - t0
+vars.put('SPINNER_MS', ""+dur)
