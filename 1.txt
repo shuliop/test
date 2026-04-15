@@ -12,4 +12,4 @@ try { wait.until(EC.visibilityOfElementLocated(By.cssSelector(SEL_SPINNER))) } c
 // 等它“不可见/消失”
 wait.until(EC.invisibilityOfElementLocated(By.cssSelector(SEL_SPINNER)))
 long dur = System.currentTimeMillis() - t0
-vars.put('SPINNER_MS', ""+dur)
+
